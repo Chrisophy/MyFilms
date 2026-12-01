@@ -1,2 +1,2 @@
 # MyFilms
-[https://github.com/Chrisophy/MyFilms](https://github.com/Chrisophy/MyFilms)
+[https://chrisophy.github.io/MyFilms](https://chrisophy.github.io/MyFilms)
