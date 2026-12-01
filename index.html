@@ -584,8 +584,32 @@ body:not(.remote) .osd-bottom{display:none;}
   /* ---------- Player ---------- */
   var startAt = 0, lastSave = 0, enteredFs = false, osdTimer = null, flashTimer = null, hasError = false;
 
+  var HOSTED = /github\.io$/i.test(location.hostname);
+  function nasBase() {
+    try {
+      var m = /[?&]nas=([^&]*)/.exec(location.search);
+      if (m) {
+        var v = decodeURIComponent(m[1]).trim();
+        if (v) localStorage.setItem('nasBase', v); else localStorage.removeItem('nasBase');
+      }
+      return localStorage.getItem('nasBase') || '';
+    } catch (e) { return ''; }
+  }
+  function playFromNas(f) {
+    var base = nasBase();
+    if (!base) {
+      base = (prompt('Adresse des Filme-Ordners auf dem NAS (Heimnetz oder VPN muss an sein):', 'http://192.168.178.38:9000/Filme/') || '').trim();
+      if (!base) return;
+      try { localStorage.setItem('nasBase', base); } catch (e) {}
+    }
+    if (!/^https?:\/\//i.test(base)) base = 'http://' + base;
+    if (base.charAt(base.length - 1) !== '/') base += '/';
+    window.open(base + f.file_name, '_blank');
+  }
+
   function startVideo(id, fromStart) {
     var f = allFilms[id], p = progress[f.file_name];
+    if (HOSTED && f.file_name) { curId = id; playFromNas(f); return; }
     curId = id;
     startAt = (!fromStart && p && p.t > 30) ? p.t : 0;
     hideModal();
