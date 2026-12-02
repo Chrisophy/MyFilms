@@ -249,6 +249,7 @@
 <option value="1959">1959</option>
 <option value="1957">1957</option>
 <option value="1956">1956</option>
+<option value="1930">1930</option>
         </select>
     </div>
     <div class="control-group full-width">
@@ -393,6 +394,217 @@
     }
 
     applyFilters();
+</script>
+<style>
+    body.remote .movie-card { transition: transform 0.12s; }
+    body.remote .movie-card:focus { outline: none; transform: scale(1.07); position: relative; z-index: 5; }
+    body.remote .movie-card:focus .poster-container { box-shadow: 0 0 0 3px #ffffff, 0 6px 18px rgba(0,0,0,0.8); }
+    body.remote .movie-card:focus .movie-title { color: #ffffff; text-decoration: underline; }
+    body.remote input:focus, body.remote select:focus { border-color: #ffffff; box-shadow: 0 0 0 2px var(--netflix-red); }
+    body.remote input.editing { background: #555; }
+    body.remote .close:focus { outline: none; background: var(--netflix-red); }
+    body.remote .play-btn:focus { outline: none; background: var(--netflix-red); color: #ffffff; box-shadow: 0 0 0 3px #ffffff; }
+</style>
+<script>
+(function () {
+    var body = document.body;
+    var grid = document.getElementById('filmList');
+    var modalEl = document.getElementById('movieModal');
+    var closeEl = modalEl.querySelector('.close');
+    var video = document.getElementById('globalVideoPlayer');
+    var inputs = [document.getElementById('titleSearch'), document.getElementById('castSearch')];
+    var lastCard = null;
+    var KEYS = { 37: 'left', 38: 'up', 39: 'right', 40: 'down', 13: 'ok', 23: 'ok', 27: 'back', 8: 'back', 461: 'back', 10009: 'back', 33: 'pgup', 34: 'pgdn', 427: 'pgup', 428: 'pgdn' };
+    var NAMES = { ArrowLeft: 'left', ArrowUp: 'up', ArrowRight: 'right', ArrowDown: 'down', Enter: 'ok', NumpadEnter: 'ok', Select: 'ok', Escape: 'back', GoBack: 'back', BrowserBack: 'back', PageUp: 'pgup', PageDown: 'pgdn', ChannelUp: 'pgup', ChannelDown: 'pgdn' };
+
+    closeEl.setAttribute('tabindex', '0');
+
+    function modalOpen() { return modalEl.style.display === 'block'; }
+    function videoOpen() { return video.style.display === 'block'; }
+
+    function markCards() {
+        var cards = grid.querySelectorAll('.movie-card');
+        for (var i = 0; i < cards.length; i++) {
+            if (!cards[i].hasAttribute('tabindex')) cards[i].setAttribute('tabindex', '0');
+        }
+    }
+    markCards();
+    new MutationObserver(markCards).observe(grid, { childList: true });
+
+    new MutationObserver(function () {
+        if (!body.classList.contains('remote')) return;
+        if (modalOpen()) {
+            var play = modalEl.querySelector('.play-btn');
+            modalEl.scrollTop = 0;
+            if (play) setTimeout(function () {
+                play.focus({ preventScroll: true });
+                play.scrollIntoView({ block: 'center' });
+            }, 30);
+        } else if (lastCard && document.body.contains(lastCard)) {
+            setTimeout(function () { show(lastCard); }, 30);
+        }
+    }).observe(modalEl, { attributes: true, attributeFilter: ['style'] });
+
+    function remoteOn() {
+        if (body.classList.contains('remote')) return;
+        body.classList.add('remote');
+        inputs.forEach(function (el) { if (document.activeElement !== el) el.readOnly = true; });
+    }
+
+    function remoteOff() {
+        body.classList.remove('remote');
+        inputs.forEach(function (el) { el.readOnly = false; el.classList.remove('editing'); });
+    }
+
+    document.addEventListener('touchstart', remoteOff, { passive: true });
+    document.addEventListener('mousedown', function (e) { if (e.detail > 0) remoteOff(); });
+
+    inputs.forEach(function (el) {
+        el.addEventListener('blur', function () {
+            el.classList.remove('editing');
+            if (body.classList.contains('remote')) el.readOnly = true;
+        });
+    });
+
+    function visible(el) {
+        if (!el || el.disabled) return false;
+        var r = el.getBoundingClientRect();
+        return r.width > 0 && r.height > 0;
+    }
+
+    function candidates() {
+        if (modalOpen()) {
+            return [closeEl, modalEl.querySelector('.play-btn')].filter(visible);
+        }
+        var list = [].concat(inputs, [
+            document.getElementById('genreFilter'),
+            document.getElementById('yearFilter'),
+            document.getElementById('sortOrder')
+        ]);
+        return list.concat([].slice.call(grid.querySelectorAll('.movie-card'))).filter(visible);
+    }
+
+    function show(el) {
+        el.focus({ preventScroll: true });
+        if (el.classList.contains('movie-card')) {
+            lastCard = el;
+            el.scrollIntoView({ block: 'center' });
+        } else if (!modalOpen()) {
+            if (el.getBoundingClientRect().top < 60) window.scrollTo(0, 0);
+            else el.scrollIntoView({ block: 'nearest' });
+        }
+    }
+
+    function nearest(from, dir, list) {
+        var a = from.getBoundingClientRect();
+        var acx = (a.left + a.right) / 2, acy = (a.top + a.bottom) / 2;
+        var best = null, bestScore = Infinity;
+        list.forEach(function (el) {
+            if (el === from) return;
+            var b = el.getBoundingClientRect();
+            var bcx = (b.left + b.right) / 2, bcy = (b.top + b.bottom) / 2;
+            var along, side;
+            if (dir === 'down') { along = b.top - a.bottom; if (bcy <= acy + 1) return; side = Math.max(0, b.left - a.right, a.left - b.right); }
+            if (dir === 'up') { along = a.top - b.bottom; if (bcy >= acy - 1) return; side = Math.max(0, b.left - a.right, a.left - b.right); }
+            if (dir === 'right') { along = b.left - a.right; if (bcx <= acx + 1) return; side = Math.max(0, b.top - a.bottom, a.top - b.bottom); if (side > 0) return; }
+            if (dir === 'left') { along = a.left - b.right; if (bcx >= acx - 1) return; side = Math.max(0, b.top - a.bottom, a.top - b.bottom); if (side > 0) return; }
+            var centre = (dir === 'up' || dir === 'down') ? Math.abs(bcx - acx) : Math.abs(bcy - acy);
+            var score = Math.max(0, along) + side * 4 + centre * 0.01;
+            if (score < bestScore) { bestScore = score; best = el; }
+        });
+        return best;
+    }
+
+    function move(dir) {
+        var list = candidates();
+        if (!list.length) return;
+        var cur = document.activeElement;
+        if (list.indexOf(cur) < 0) {
+            var start = modalOpen() ? modalEl.querySelector('.play-btn') : (lastCard && list.indexOf(lastCard) >= 0 ? lastCard : grid.querySelector('.movie-card'));
+            show(start || list[0]);
+            return;
+        }
+        if (modalOpen()) {
+            if (dir === 'down' && cur !== closeEl) { modalEl.scrollTop += modalEl.clientHeight * 0.4; return; }
+            if (dir === 'up' && cur !== closeEl && modalEl.scrollTop > 0) { modalEl.scrollTop -= modalEl.clientHeight * 0.4; return; }
+        }
+        if (cur.classList.contains('movie-card') && (dir === 'left' || dir === 'right')) {
+            var cards = list.filter(function (el) { return el.classList.contains('movie-card'); });
+            var i = cards.indexOf(cur) + (dir === 'right' ? 1 : -1);
+            if (i >= 0 && i < cards.length) show(cards[i]);
+            return;
+        }
+        var next = nearest(cur, dir, list);
+        if (next && dir === 'down' && next.classList.contains('movie-card') && !cur.classList.contains('movie-card')) {
+            var top = next.getBoundingClientRect().top;
+            var row = list.filter(function (el) { return el.classList.contains('movie-card') && Math.abs(el.getBoundingClientRect().top - top) < 2; });
+            if (lastCard && row.indexOf(lastCard) >= 0) next = lastCard; else if (row.length) next = row[0];
+        }
+        if (next) show(next);
+    }
+
+    function page(dir) {
+        if (modalOpen()) return;
+        var cur = document.activeElement;
+        if (!cur || !cur.classList.contains('movie-card')) { move(dir === 'pgdn' ? 'down' : 'up'); return; }
+        var steps = Math.max(1, Math.floor(window.innerHeight / cur.getBoundingClientRect().height) - 1);
+        for (var i = 0; i < steps; i++) move(dir === 'pgdn' ? 'down' : 'up');
+    }
+
+    function startEditing(el) {
+        el.blur();
+        el.readOnly = false;
+        el.classList.add('editing');
+        el.focus();
+        el.click();
+        var n = el.value.length;
+        try { el.setSelectionRange(n, n); } catch (e) {}
+    }
+
+    function stopEditing(el) {
+        el.readOnly = true;
+        el.classList.remove('editing');
+        el.focus({ preventScroll: true });
+    }
+
+    function ok(el) {
+        if (!el || el === body) { move('down'); return; }
+        if (inputs.indexOf(el) >= 0) {
+            if (el.readOnly) startEditing(el); else stopEditing(el);
+            return;
+        }
+        if (el.tagName === 'SELECT') {
+            try { el.showPicker(); } catch (e) { el.click(); }
+            return;
+        }
+        el.click();
+    }
+
+    document.addEventListener('keydown', function (e) {
+        var action = NAMES[e.key] || KEYS[e.keyCode];
+        if (!action || videoOpen()) return;
+        var el = document.activeElement;
+        var editing = inputs.indexOf(el) >= 0 && !el.readOnly;
+
+        if (editing) {
+            if (action === 'left' || action === 'right') return;
+            if (action === 'back' && e.keyCode === 8 && e.key !== 'GoBack') return;
+            if (action === 'ok' || action === 'back') { e.preventDefault(); stopEditing(el); return; }
+            stopEditing(el);
+        }
+
+        if (action === 'back') {
+            if (modalOpen()) { e.preventDefault(); closeModal(); }
+            return;
+        }
+
+        remoteOn();
+        e.preventDefault();
+        if (action === 'ok') ok(el);
+        else if (action === 'pgup' || action === 'pgdn') page(action);
+        else move(action);
+    }, true);
+})();
 </script>
 </body>
 </html>
